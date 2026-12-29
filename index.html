@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Casa Genitori, set navigabile</title>
+<link rel="icon" href="data:,">
+<meta name="claude:search" content="Modello 3D navigabile di un set cinematografico: ingresso e salone con sala da pranzo di un appartamento. Si cammina nelle stanze senza attraversare i muri, si cambia la focale, si sceglie il mascherino (2.39, 1.95, 16:9), si passa alla vista in pianta per piazzare la macchina da presa e si salva il fotogramma. Interfaccia scura da monitor di macchina da presa, con barre di stato e linee di inquadratura; previz, sopralluogo virtuale, storyboard.">
+<style>
+/* Monitor di macchina da presa: immagine a tutto schermo, barre di stato nere semitrasparenti sopra e sotto, linee di inquadratura bianche */
+:root{
+  --ink:#f4f4f2; --label:#9b9c9a; --bar:rgba(0,0,0,.74); --key:rgba(255,255,255,.09); --line:rgba(255,255,255,.22);
+  --accent:#f0a81c; --bg:#050505;
+  --din:"DIN Alternate","Bahnschrift","Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.3 var(--din);overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit}
+button{background:var(--key);border:1px solid transparent;border-radius:3px;padding:6px 11px;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;font-size:12.5px;white-space:nowrap}
+button:hover{border-color:var(--line)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-pressed="true"]{background:var(--ink);color:#000;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:absolute;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas.drag{cursor:grabbing}
+#stage.plan canvas{cursor:crosshair}
+#mask{position:absolute;pointer-events:none;border:1px solid rgba(255,255,255,.9);box-shadow:0 0 0 4000px rgba(0,0,0,var(--surround,.72))}
+#mask i{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;background:linear-gradient(#fff,#fff) center/100% 1px no-repeat,linear-gradient(#fff,#fff) center/1px 100% no-repeat;opacity:.75}
+#mask b{position:absolute;right:6px;bottom:4px;font:400 11px var(--din);letter-spacing:.08em;color:rgba(255,255,255,.8)}
+#stage.plan #mask{display:none}
+</style>
+<div id="stage"><div id="mask"><i></i><b id="masklabel">2.39 : 1</b></div></div>
+
+<style>
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:8px;background:var(--bg);text-align:center;z-index:9;letter-spacing:.08em;text-transform:uppercase}
+#load span{color:var(--label);font-size:12px;text-transform:none;letter-spacing:0;max-width:34ch}
+</style>
+<div id="load"><b>Carico il set</b><span id="loadpct">0%</span></div>
+
+<style>
+.bar{position:absolute;left:0;right:0;background:var(--bar);display:flex;align-items:center;gap:6px;padding:6px max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));z-index:3}
+#top{top:0;padding-top:max(6px,env(safe-area-inset-top));gap:0;flex-wrap:wrap}
+.cell{padding:0 16px 0 0;margin-right:16px;border-right:1px solid var(--line);min-width:64px}
+.cell small{display:block;font-size:10.5px;letter-spacing:.14em;color:var(--label);text-transform:uppercase}
+.cell output{display:block;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1.15}
+.cell output u{text-decoration:none;font-size:12px;font-weight:400;color:var(--label);margin-left:3px}
+#camname{margin-left:auto;text-align:right;border:0;margin-right:0;padding:0}
+#camname output{font-size:15px;letter-spacing:.08em;text-transform:uppercase}
+#camname output::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:1px}
+@media (max-width:760px){.cell{min-width:0;padding-right:10px;margin-right:10px}.cell output{font-size:16px}.cell.opt{display:none}}
+</style>
+<header id="top" class="bar">
+  <div class="cell"><small>Focale</small><output><span id="r-f">22</span><u>mm</u></output></div>
+  <div class="cell"><small>Altezza</small><output><span id="r-h">0.00</span><u>m</u></output></div>
+  <div class="cell"><small>Pan</small><output><span id="r-pan">0</span><u>°</u></output></div>
+  <div class="cell"><small>Tilt</small><output><span id="r-tilt">0</span><u>°</u></output></div>
+  <div class="cell opt"><small>X</small><output><span id="r-x">0.00</span><u>m</u></output></div>
+  <div class="cell opt"><small>Y</small><output><span id="r-y">0.00</span><u>m</u></output></div>
+  <div class="cell opt"><small>Formato</small><output id="r-fmt">2.39:1</output></div>
+  <div class="cell" id="camname"><small>Casa Genitori</small><output id="r-cam">Libera</output></div>
+</header>
+
+<style>
+#bot{bottom:0;padding-bottom:max(6px,env(safe-area-inset-bottom));flex-wrap:wrap;row-gap:6px}
+#bot .sep{width:1px;align-self:stretch;background:var(--line);margin:0 6px}
+#bot .lab{font-size:10.5px;letter-spacing:.14em;color:var(--label);text-transform:uppercase;margin-right:2px}
+#bot .right{margin-left:auto;display:flex;gap:6px}
+#presets{display:flex;gap:4px}
+#presets button{min-width:32px;padding:6px 8px}
+</style>
+<footer id="bot" class="bar">
+  <button id="m-walk" aria-pressed="true">Cammina</button>
+  <button id="m-plan" aria-pressed="false">Pianta</button>
+  <span class="sep"></span>
+  <span class="lab">Cam</span><div id="presets"></div>
+  <span class="sep"></span>
+  <span class="lab">Alt.</span><button id="h-dn" aria-label="Abbassa la camera">▼</button><button id="h-up" aria-label="Alza la camera">▲</button>
+  <div class="right">
+    <button id="save">Salva fotogramma</button>
+    <button id="copy">Copia dati</button>
+    <button id="b-menu" aria-pressed="false" aria-controls="menu">Menu</button>
+  </div>
+</footer>
+
+<style>
+#menu{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:64px;width:270px;max-height:calc(100% - 140px);overflow:auto;background:rgba(0,0,0,.86);border:1px solid var(--line);border-radius:4px;padding:12px;display:grid;gap:14px;z-index:4}
+#menu h2{font:400 10.5px var(--din);letter-spacing:.14em;text-transform:uppercase;color:var(--label);margin:0 0 6px}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center}
+.row output{font-weight:700;font-variant-numeric:tabular-nums}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:#fff}
+.keys{display:flex;gap:4px;flex-wrap:wrap}
+.keys button{padding:5px 8px}
+label.chk{display:flex;gap:8px;align-items:center;padding:2px 0}
+label.chk input{accent-color:#fff}
+#help{color:var(--label);font-size:12.5px;line-height:1.45}
+#help kbd{font:11px var(--din);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--ink)}
+</style>
+<aside id="menu" hidden>
+  <section>
+    <h2>Obiettivo, sensore 36 mm</h2>
+    <div class="row"><label for="lens">Focale</label><output id="lensv">22 mm</output>
+      <input id="lens" type="range" min="12" max="100" step="1" value="22"></div>
+    <div class="keys" id="lenses" style="margin-top:6px"></div>
+  </section>
+  <section>
+    <h2>Mascherino</h2>
+    <div class="keys" id="masks" role="group" aria-label="Formato del mascherino">
+      <button data-a="2.39" aria-pressed="true">2.39</button>
+      <button data-a="1.947" aria-pressed="false">1.95</button>
+      <button data-a="1.85" aria-pressed="false">1.85</button>
+      <button data-a="1.778" aria-pressed="false">16:9</button>
+      <button data-a="0" aria-pressed="false">Off</button>
+    </div>
+    <div class="row" style="margin-top:8px"><label for="surr">Oscuramento esterno</label><output id="surrv">72%</output>
+      <input id="surr" type="range" min="0" max="100" step="1" value="72"></div>
+  </section>
+  <section>
+    <h2>Immagine</h2>
+    <div class="row"><label for="expo">Esposizione</label><output id="expov">0.0</output>
+      <input id="expo" type="range" min="-2" max="2" step="0.1" value="0"></div>
+    <label class="chk"><input id="c-col" type="checkbox" checked> Muri solidi</label>
+    <label class="chk"><input id="c-sun" type="checkbox" checked> Sole dalle finestre</label>
+    <label class="chk"><input id="c-lamps" type="checkbox" checked> Lampade accese</label>
+    <label class="chk"><input id="c-ao" type="checkbox" checked> Ombre di contatto</label>
+  </section>
+  <section><h2>Comandi</h2><div id="help"></div></section>
+</aside>
+
+<style>
+#joy{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:84px;width:112px;height:112px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid var(--line);z-index:3;touch-action:none;display:none}
+#joy i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.75)}
+@media (pointer:coarse){#joy{display:block}}
+#stage.plan ~ #joy{display:none}
+</style>
+<div id="joy" aria-label="Leva di movimento"><i></i></div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage'), mask = $('mask');
+const CAM_ASPECT = 1920 / 986, SENSOR = 36;   // formato dei render Blender, serve solo a leggere le camere esportate
+let ASPECT = 2.39;                            // formato del mascherino: la focale vale sulla larghezza del fotogramma
+const EMBEDDED = (() => { try { return self !== top; } catch { return true; } })();
+$('help').innerHTML = 'Trascina per guardare. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o frecce per muoverti, <kbd>Q</kbd><kbd>E</kbd> altezza, <kbd>Shift</kbd> veloce, rotella avanti e indietro, <kbd>[</kbd><kbd>]</kbd> focale, <kbd>1</kbd>–<kbd>6</kbd> camere, <kbd>P</kbd> pianta, <kbd>H</kbd> nasconde le barre. In pianta: clic per spostare la camera, trascina per puntarla. Su touch: leva a sinistra per muoverti.';
+if (EMBEDDED) $('save').hidden = true;        // dentro una cornice i download sono bloccati
+
+// ---------------------------------------------------------------- renderer e scena
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1;
+stage.prepend(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a0a);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.22;
+
+const cam = new THREE.PerspectiveCamera(50, 2, 0.05, 80);
+const planCam = new THREE.OrthographicCamera(-8, 8, 6, -6, 0.1, 60);
+planCam.position.set(0, 30, -0.4); planCam.up.set(0, 0, -1); planCam.lookAt(0, 0, -0.4);
+
+// luce: sole radente da est (stessa direzione del file Blender), cielo, lampade di scena
+scene.add(new THREE.HemisphereLight(0xb9cdf0, 0x4a3a2a, 0.55));
+const sun = new THREE.DirectionalLight(0xffd2a0, 7.5);
+const sunDir = new THREE.Vector3(-0.90, -0.40, -0.16).normalize();
+sun.target.position.set(0, 0, -1); sun.position.copy(sun.target.position).addScaledVector(sunDir, -22);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 45 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;
+scene.add(sun, sun.target);
+const lamps = [];
+
+// ---------------------------------------------------------------- stato camera (coordinate three: X est, Y alto, Z sud)
+const st = { x: 0.75, y: 1.35, z: -5.05, yaw: 0, pitch: 0, lens: 22, mode: 'walk', preset: -1 };
+const keys = new Set(), joy = { x: 0, y: 0 };
+function frameRect() {
+  const w = stage.clientWidth, h = stage.clientHeight, a = ASPECT || w / h;
+  let fw = w, fh = w / a;
+  if (fh > h) { fh = h; fw = h * a; }
+  return { w, h, fw, fh };
+}
+function applyLens() {
+  const { h, fh, fw } = frameRect();
+  const tanH = (SENSOR / 2) / st.lens;                 // metà campo orizzontale del fotogramma
+  cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanH / (fw / fh) * (h / fh)));
+  cam.updateProjectionMatrix();
+  $('lens').value = st.lens; $('lensv').textContent = Math.round(st.lens) + ' mm';
+}
+let composer = null;
+function resize() {
+  const { w, h, fw, fh } = frameRect();
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h;
+  const s = 7 * Math.max(1, (w / h) < 1.25 ? 1.25 / (w / h) : 1);
+  planCam.left = -s * w / h; planCam.right = s * w / h; planCam.top = s; planCam.bottom = -s; planCam.updateProjectionMatrix();
+  Object.assign(mask.style, { width: fw + 'px', height: fh + 'px', left: (w - fw) / 2 + 'px', top: (h - fh) / 2 + 'px' });
+  composer?.setSize(w, h);
+  applyLens();
+}
+function buildComposer() {
+  try {
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(stage.clientWidth, stage.clientHeight, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, cam));
+    const gtao = new GTAOPass(scene, cam, stage.clientWidth, stage.clientHeight);
+    gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12 });
+    composer.addPass(gtao); composer.addPass(new OutputPass());
+  } catch (e) { composer = null; $('c-ao').checked = false; $('c-ao').disabled = true; }
+}
+
+// ---------------------------------------------------------------- muri solidi
+// I muri sono scatole: un raggio orizzontale a 50 cm da terra passa dalle porte e si ferma sui parapetti delle finestre.
+const colliders = [], ray = new THREE.Raycaster(), RADIUS = 0.24, COL_H = 0.5;
+const colMat = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3();
+function hitWall(x, z, dx, dz) {
+  const L = Math.hypot(dx, dz); if (L < 1e-6) return null;
+  _d.set(dx / L, 0, dz / L); let best = null;
+  for (const off of [0, RADIUS, -RADIUS]) {
+    _o.set(x - _d.z * off, COL_H, z + _d.x * off);
+    ray.set(_o, _d); ray.near = 0; ray.far = L + RADIUS;
+    const h = ray.intersectObjects(colliders, false)[0];
+    if (h && (!best || h.distance < best.distance)) best = h;
+  }
+  return best;
+}
+function move(dx, dz) {
+  if (!$('c-col').checked || !colliders.length) { st.x += dx; st.z += dz; return; }
+  const h = hitWall(st.x, st.z, dx, dz);
+  if (!h) { st.x += dx; st.z += dz; return; }
+  _n.copy(h.face.normal).applyMatrix3(_m3.getNormalMatrix(h.object.matrixWorld)); _n.y = 0; _n.normalize();
+  const dot = dx * _n.x + dz * _n.z, sx = dx - dot * _n.x, sz = dz - dot * _n.z;      // scivola lungo il muro
+  if (Math.hypot(sx, sz) > 1e-5 && !hitWall(st.x, st.z, sx, sz)) { st.x += sx; st.z += sz; }
+}
+
+// ---------------------------------------------------------------- indicatore camera per la vista in pianta
+const marker = new THREE.Group(); marker.visible = false; scene.add(marker);
+const wedgeGeo = new THREE.BufferGeometry();
+const wedge = new THREE.Mesh(wedgeGeo, new THREE.MeshBasicMaterial({ color: 0xf0a81c, transparent: true, opacity: 0.38, depthTest: false, side: THREE.DoubleSide, toneMapped: false }));
+const dot = new THREE.Mesh(new THREE.CircleGeometry(0.13, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, toneMapped: false }));
+dot.rotation.x = -Math.PI / 2; wedge.renderOrder = 998; dot.renderOrder = 999; marker.add(wedge, dot);
+function updateMarker() {
+  const half = Math.atan((SENSOR / 2) / st.lens), L = 3.2;
+  const a = new THREE.Vector3(-Math.sin(st.yaw - half) * L, 0, -Math.cos(st.yaw - half) * L);
+  const b = new THREE.Vector3(-Math.sin(st.yaw + half) * L, 0, -Math.cos(st.yaw + half) * L);
+  wedgeGeo.setFromPoints([new THREE.Vector3(), a, b]); wedgeGeo.setIndex([0, 1, 2]);
+  marker.position.set(st.x, 8, st.z);
+}
+
+// ---------------------------------------------------------------- caricamento del set
+const gardenTex = new THREE.TextureLoader().load('garden.jpg'); gardenTex.colorSpace = THREE.SRGBColorSpace;   // foto del giardino dietro le finestre
+const presets = [];
+new GLTFLoader().load('casa_genitori.glb', gltf => {
+  const root = gltf.scene; scene.add(root); root.updateMatrixWorld(true);
+  const garden = new THREE.MeshBasicMaterial({ map: gardenTex, fog: false, color: new THREE.Color(2.6, 2.6, 2.5) });
+  const seen = new Set();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    if (/_muro_\d+$|^Tramezzo_resti|^Chiusura/.test(o.name)) { const c = new THREE.Mesh(o.geometry, colMat); c.matrixAutoUpdate = false; c.matrixWorld.copy(o.matrixWorld); colliders.push(c); }
+    const m = o.material, n = m.name || '';
+    o.castShadow = true; o.receiveShadow = true;
+    if (n.includes('Fondale')) { o.material = garden; o.castShadow = o.receiveShadow = false; return; }
+    if (n.includes('Grata') || n.startsWith('fern')) { if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
+    else if (m.transparent) { o.castShadow = false; if (!seen.has(m)) m.depthWrite = false; }
+    if (seen.has(m)) return; seen.add(m);
+    m.shadowSide = THREE.DoubleSide;
+    if (n.includes('Soffitto')) m.side = THREE.FrontSide;            // dall'alto i soffitti spariscono, la pianta resta leggibile
+    if (n.includes('Specchio')) { m.color.set(0xb8c2c0); m.metalness = 1; m.roughness = 0.08; m.envMapIntensity = 3; }
+    if (n.includes('Paralume')) { m.emissiveIntensity = 2.2; m.userData.lamp = true; }
+    if (n.includes('Vetro') && !n.includes('smerigliato')) { m.opacity = 0.08; m.roughness = 0.05; }
+  });
+  root.traverse(o => {                                               // una luce puntiforme dentro ogni paralume
+    if (!o.isMesh || !/paralume/i.test(o.name)) return;
+    const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), arc = /arco/i.test(o.name);
+    const l = new THREE.PointLight(0xffb66e, arc ? 8 : 3.6, 7, 2); l.position.copy(p); l.position.y -= arc ? 0.12 : 0.02;
+    scene.add(l); lamps.push(l);
+  });
+  const labels = { CAM_01: 'Ingresso', CAM_02: 'Ingresso verso le scale', CAM_03: 'Salone verso il bow-window', CAM_04: 'Salone da nord', CAM_05: 'Controcampo da sud', CAM_06: 'Ingresso, controcampo' };
+  gltf.cameras.forEach(c => {
+    c.updateWorldMatrix(true, false);
+    const key = (c.name || c.parent?.name || '').slice(0, 6);
+    const pos = c.getWorldPosition(new THREE.Vector3()), e = new THREE.Euler().setFromQuaternion(c.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
+    const hf = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(c.fov) / 2) * CAM_ASPECT);
+    presets.push({ key, label: labels[key] || c.name, x: pos.x, y: pos.y, z: pos.z, yaw: e.y, pitch: e.x, lens: Math.round((SENSOR / 2) / Math.tan(hf / 2)) });
+  });
+  presets.sort((a, b) => a.key.localeCompare(b.key));
+  presets.forEach((p, i) => {
+    const b = document.createElement('button'); b.textContent = i + 1; b.title = `${p.label}, ${p.lens} mm`; b.setAttribute('aria-label', `Camera ${i + 1}: ${p.label}`);
+    b.onclick = () => goPreset(i); $('presets').append(b);
+  });
+  buildComposer(); resize();
+  goPreset(Math.min(3, presets.length - 1));
+  $('load').hidden = true;
+  renderer.setAnimationLoop(tick);
+}, ev => { if (ev.total) $('loadpct').textContent = Math.round(ev.loaded / ev.total * 100) + '%'; },
+   () => { $('load').querySelector('b').textContent = 'Modello non caricato'; $('loadpct').textContent = 'Ricarica la pagina. Se non basta, il file casa_genitori.glb non è raggiungibile accanto a questa pagina.'; });
+
+function goPreset(i) {
+  const p = presets[i]; if (!p) return;
+  Object.assign(st, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, lens: p.lens, preset: i });
+  applyLens();
+}
+const free = () => { st.preset = -1; };
+
+// ---------------------------------------------------------------- comandi
+function setMode(m) {
+  st.mode = m; stage.classList.toggle('plan', m === 'plan');
+  $('m-walk').setAttribute('aria-pressed', m === 'walk'); $('m-plan').setAttribute('aria-pressed', m === 'plan');
+  marker.visible = m === 'plan';
+}
+$('m-walk').onclick = () => setMode('walk'); $('m-plan').onclick = () => setMode('plan');
+$('b-menu').onclick = () => { $('menu').hidden = !$('menu').hidden; $('b-menu').setAttribute('aria-pressed', !$('menu').hidden); };
+[14, 18, 24, 28, 35, 50, 85].forEach(f => { const b = document.createElement('button'); b.textContent = f; b.setAttribute('aria-label', f + ' millimetri'); b.onclick = () => { st.lens = f; applyLens(); free(); }; $('lenses').append(b); });
+$('lens').oninput = e => { st.lens = +e.target.value; applyLens(); free(); };
+$('expo').oninput = e => { renderer.toneMappingExposure = Math.pow(2, +e.target.value); $('expov').textContent = (+e.target.value).toFixed(1); };
+$('surr').oninput = e => { mask.style.setProperty('--surround', +e.target.value / 100); $('surrv').textContent = e.target.value + '%'; };
+$('masks').querySelectorAll('button').forEach(b => b.onclick = () => {
+  const a = +b.dataset.a; $('masks').querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b));
+  mask.hidden = !a; ASPECT = a; const t = a ? (b.textContent.includes(':') ? b.textContent : b.textContent + ':1') : 'Pieno';
+  $('masklabel').textContent = a ? t.replace(':', ' : ') : ''; $('r-fmt').textContent = t; resize();
+});
+$('c-sun').onchange = e => { sun.visible = e.target.checked; };
+$('c-lamps').onchange = e => { lamps.forEach(l => l.visible = e.target.checked); scene.traverse(o => { if (o.isMesh && o.material.userData?.lamp) o.material.emissiveIntensity = e.target.checked ? 2.2 : 0; }); };
+const camText = () => `Casa Genitori · ${$('r-cam').textContent} · X ${$('r-x').textContent} m, Y ${$('r-y').textContent} m, altezza ${$('r-h').textContent} m · pan ${$('r-pan').textContent}° · tilt ${$('r-tilt').textContent}° · ${Math.round(st.lens)} mm (sensore 36 mm) · ${$('r-fmt').textContent}`;
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(camText()); $('copy').textContent = 'Copiato'; } catch { $('copy').textContent = 'Non consentito'; }
+  setTimeout(() => $('copy').textContent = 'Copia dati', 1600);
+};
+$('save').onclick = () => {                      // salva il solo fotogramma dentro il mascherino, senza interfaccia
+  if (st.mode === 'plan') renderer.render(scene, planCam); else draw();
+  const { w, h, fw, fh } = st.mode === 'plan' ? { ...frameRect(), fw: stage.clientWidth, fh: stage.clientHeight } : frameRect();
+  const k = canvas.width / w, out = document.createElement('canvas'); out.width = Math.round(fw * k); out.height = Math.round(fh * k);
+  out.getContext('2d').drawImage(canvas, Math.round((w - fw) / 2 * k), Math.round((h - fh) / 2 * k), out.width, out.height, 0, 0, out.width, out.height);
+  out.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = `casa-genitori_${st.mode === 'plan' ? 'pianta' : `X${$('r-x').textContent}_Y${$('r-y').textContent}_H${$('r-h').textContent}_${Math.round(st.lens)}mm`}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
+};
+let hold = 0; for (const [id, v] of [['h-up', 1], ['h-dn', -1]]) { const b = $(id); b.onpointerdown = () => { hold = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { hold = 0; }; }
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return; if (e.metaKey || e.ctrlKey) return; keys.add(e.code);
+  if (e.code === 'BracketLeft') { st.lens = Math.max(12, st.lens - 1); applyLens(); free(); } if (e.code === 'BracketRight') { st.lens = Math.min(100, st.lens + 1); applyLens(); free(); }
+  if (/^Digit[1-6]$/.test(e.code)) goPreset(+e.code.slice(5) - 1);
+  if (e.code === 'KeyP') setMode(st.mode === 'plan' ? 'walk' : 'plan');
+  if (e.code === 'KeyH') { const hide = !$('top').hidden; for (const id of ['top', 'bot']) $(id).hidden = hide; if (hide) { $('menu').hidden = true; $('b-menu').setAttribute('aria-pressed', false); } }
+  if (e.code.startsWith('Arrow') && e.target === document.body) e.preventDefault(); });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+
+const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pray = new THREE.Raycaster();
+function planPoint(ev) {
+  const r = canvas.getBoundingClientRect();
+  pray.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), planCam);
+  return pray.ray.intersectPlane(ground, new THREE.Vector3());
+}
+let drag = null;
+canvas.addEventListener('pointerdown', ev => {
+  canvas.setPointerCapture(ev.pointerId); canvas.classList.add('drag');
+  if (st.mode === 'plan') { const p = planPoint(ev); if (p) { st.x = p.x; st.z = p.z; free(); drag = { plan: true, sx: ev.clientX, sy: ev.clientY }; } }
+  else drag = { x: ev.clientX, y: ev.clientY };
+});
+canvas.addEventListener('pointermove', ev => {
+  if (!drag) return; free();
+  if (drag.plan) { if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 8) { const p = planPoint(ev); if (p) st.yaw = Math.atan2(-(p.x - st.x), -(p.z - st.z)); st.pitch = 0; } return; }
+  const k = 0.0045 * Math.min(1, 24 / st.lens + 0.25);
+  st.yaw += (ev.clientX - drag.x) * k; st.pitch = THREE.MathUtils.clamp(st.pitch + (ev.clientY - drag.y) * k, -1.3, 1.3);
+  drag.x = ev.clientX; drag.y = ev.clientY;
+});
+const endDrag = () => { drag = null; canvas.classList.remove('drag'); };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  if (st.mode === 'plan') { planCam.zoom = THREE.MathUtils.clamp(planCam.zoom * (ev.deltaY < 0 ? 1.1 : 0.9), 0.6, 5); planCam.updateProjectionMatrix(); return; }
+  const d = THREE.MathUtils.clamp(-ev.deltaY * 0.002, -0.4, 0.4); move(-Math.sin(st.yaw) * d, -Math.cos(st.yaw) * d); free();
+}, { passive: false });
+{ // leva per il touch
+  const el = $('joy'), knob = el.firstElementChild; let id = null;
+  const set = ev => { const r = el.getBoundingClientRect(); let x = (ev.clientX - r.left) / r.width * 2 - 1, y = (ev.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    joy.x = x; joy.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
+  el.addEventListener('pointerdown', ev => { id = ev.pointerId; el.setPointerCapture(id); set(ev); });
+  el.addEventListener('pointermove', ev => { if (ev.pointerId === id) set(ev); });
+  const end = () => { id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+
+// ---------------------------------------------------------------- ciclo
+function draw() { if (composer && $('c-ao').checked) composer.render(); else renderer.render(scene, cam); }
+const clock = new THREE.Clock();
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.1), v = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 4.5 : 1.6) * dt;
+  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y;
+  const s = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x;
+  const u = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + hold;
+  if (st.mode === 'walk' && (f || s)) { move((-Math.sin(st.yaw) * f + Math.cos(st.yaw) * s) * v, (-Math.cos(st.yaw) * f - Math.sin(st.yaw) * s) * v); free(); }
+  if (u) { st.y = THREE.MathUtils.clamp(st.y + u * v * 0.6, 0.15, 2.9); free(); }
+  cam.position.set(st.x, st.y, st.z); cam.rotation.set(st.pitch, st.yaw, 0, 'YXZ');
+  $('r-x').textContent = st.x.toFixed(2); $('r-y').textContent = (-st.z).toFixed(2); $('r-h').textContent = st.y.toFixed(2);
+  $('r-pan').textContent = Math.round(((-THREE.MathUtils.radToDeg(st.yaw)) % 360 + 360) % 360); $('r-tilt').textContent = Math.round(THREE.MathUtils.radToDeg(st.pitch)); $('r-f').textContent = Math.round(st.lens);
+  $('r-cam').textContent = st.preset >= 0 ? `Cam ${st.preset + 1} · ${presets[st.preset].label}` : 'Libera';
+  if (st.mode === 'plan') { updateMarker(); renderer.render(scene, planCam); } else draw();
+}
+setMode('walk'); addEventListener('resize', resize); resize();
+self.__cg = { st, goPreset, setMode, move };
+</script>
+</body>
+</html>
