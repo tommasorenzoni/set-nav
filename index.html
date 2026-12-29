@@ -279,7 +279,7 @@ new GLTFLoader().load('casa_genitori.glb', gltf => {
     const m = o.material, n = m.name || '';
     o.castShadow = true; o.receiveShadow = true;
     if (n.includes('Fondale')) { o.material = garden; o.castShadow = o.receiveShadow = false; return; }
-    if (n.includes('Grata') || n.startsWith('fern')) { if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
+    if (n.includes('Grata') || n.includes('Foto_') || n.startsWith('fern')) { if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
     else if (m.transparent) { o.castShadow = false; if (!seen.has(m)) m.depthWrite = false; }
     if (seen.has(m)) return; seen.add(m);
     m.shadowSide = THREE.DoubleSide;
