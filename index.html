@@ -173,15 +173,15 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a0a0a);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.22;
+scene.environmentIntensity = 0.1;
 
 const cam = new THREE.PerspectiveCamera(50, 2, 0.05, 80);
 const planCam = new THREE.OrthographicCamera(-8, 8, 6, -6, 0.1, 60);
 planCam.position.set(0, 30, -0.4); planCam.up.set(0, 0, -1); planCam.lookAt(0, 0, -0.4);
 
 // luce: sole radente da est (stessa direzione del file Blender), cielo, lampade di scena
-scene.add(new THREE.HemisphereLight(0xb9cdf0, 0x4a3a2a, 0.55));
-const sun = new THREE.DirectionalLight(0xffd2a0, 7.5);
+scene.add(new THREE.HemisphereLight(0xb9cdf0, 0x4a3a2a, 0.26));
+const sun = new THREE.DirectionalLight(0xffd2a0, 10);
 const sunDir = new THREE.Vector3(-0.90, -0.40, -0.16).normalize();
 sun.target.position.set(0, 0, -1); sun.position.copy(sun.target.position).addScaledVector(sunDir, -22);
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
@@ -223,6 +223,9 @@ function buildComposer() {
     composer.addPass(new RenderPass(scene, cam));
     const gtao = new GTAOPass(scene, cam, stage.clientWidth, stage.clientHeight);
     gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12 });
+    // le sagome ritagliate, i vetri e le grate restano fuori dal calcolo delle ombre di contatto: altrimenti il pannello intero lascia un alone scuro
+    const hide = gtao.overrideVisibility.bind(gtao);
+    gtao.overrideVisibility = () => { hide(); scene.traverse(o => { if (o.userData.noAO) o.visible = false; }); };
     composer.addPass(gtao); composer.addPass(new OutputPass());
   } catch (e) { composer = null; $('c-ao').checked = false; $('c-ao').disabled = true; }
 }
@@ -279,19 +282,19 @@ new GLTFLoader().load('casa_genitori.glb', gltf => {
     const m = o.material, n = m.name || '';
     o.castShadow = true; o.receiveShadow = true;
     if (n.includes('Fondale')) { o.material = garden; o.castShadow = o.receiveShadow = false; return; }
-    if (n.includes('Grata') || n.includes('Foto_') || n.startsWith('fern')) { if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
-    else if (m.transparent) { o.castShadow = false; if (!seen.has(m)) m.depthWrite = false; }
+    if (n.includes('Grata') || n.includes('Foto_') || n.startsWith('fern')) { o.userData.noAO = true; if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
+    else if (m.transparent) { o.userData.noAO = true; o.castShadow = false; if (!seen.has(m)) m.depthWrite = false; }
     if (seen.has(m)) return; seen.add(m);
     m.shadowSide = THREE.DoubleSide;
     if (n.includes('Soffitto')) m.side = THREE.FrontSide;            // dall'alto i soffitti spariscono, la pianta resta leggibile
     if (n.includes('Specchio')) { m.color.set(0xb8c2c0); m.metalness = 1; m.roughness = 0.08; m.envMapIntensity = 3; }
-    if (n.includes('Paralume')) { m.emissiveIntensity = 2.2; m.userData.lamp = true; }
+    if (n.includes('Paralume')) { m.emissiveIntensity = 1.5; m.userData.lamp = true; }
     if (n.includes('Vetro') && !n.includes('smerigliato')) { m.opacity = 0.08; m.roughness = 0.05; }
   });
   root.traverse(o => {                                               // una luce puntiforme dentro ogni paralume
     if (!o.isMesh || !/paralume/i.test(o.name)) return;
     const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), arc = /arco/i.test(o.name);
-    const l = new THREE.PointLight(0xffb66e, arc ? 8 : 3.6, 7, 2); l.position.copy(p); l.position.y -= arc ? 0.12 : 0.02;
+    const l = new THREE.PointLight(0xffb66e, arc ? 9 : 3.0, 5.5, 2); l.position.copy(p); l.position.y -= arc ? 0.12 : 0.02;
     scene.add(l); lamps.push(l);
   });
   const labels = { CAM_01: 'Ingresso', CAM_02: 'Ingresso verso le scale', CAM_03: 'Salone verso il bow-window', CAM_04: 'Salone da nord', CAM_05: 'Controcampo da sud', CAM_06: 'Ingresso, controcampo' };
@@ -339,7 +342,7 @@ $('masks').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('masklabel').textContent = a ? t.replace(':', ' : ') : ''; $('r-fmt').textContent = t; resize();
 });
 $('c-sun').onchange = e => { sun.visible = e.target.checked; };
-$('c-lamps').onchange = e => { lamps.forEach(l => l.visible = e.target.checked); scene.traverse(o => { if (o.isMesh && o.material.userData?.lamp) o.material.emissiveIntensity = e.target.checked ? 2.2 : 0; }); };
+$('c-lamps').onchange = e => { lamps.forEach(l => l.visible = e.target.checked); scene.traverse(o => { if (o.isMesh && o.material.userData?.lamp) o.material.emissiveIntensity = e.target.checked ? 1.5 : 0; }); };
 const camText = () => `Casa Genitori · ${$('r-cam').textContent} · X ${$('r-x').textContent} m, Y ${$('r-y').textContent} m, altezza ${$('r-h').textContent} m · pan ${$('r-pan').textContent}° · tilt ${$('r-tilt').textContent}° · ${Math.round(st.lens)} mm (sensore 36 mm) · ${$('r-fmt').textContent}`;
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(camText()); $('copy').textContent = 'Copiato'; } catch { $('copy').textContent = 'Non consentito'; }
