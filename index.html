@@ -83,6 +83,8 @@ button[aria-pressed="true"]{background:var(--ink);color:#000;font-weight:700}
   <span class="sep"></span>
   <span class="lab">Cam</span><div id="presets"></div>
   <span class="sep"></span>
+  <button id="b-night" aria-pressed="false">Notte</button>
+  <span class="sep"></span>
   <span class="lab">Alt.</span><button id="h-dn" aria-label="Abbassa la camera">▼</button><button id="h-up" aria-label="Alza la camera">▲</button>
   <div class="right">
     <button id="save">Salva fotogramma</button>
@@ -128,7 +130,8 @@ label.chk input{accent-color:#fff}
     <div class="row"><label for="expo">Esposizione</label><output id="expov">0.0</output>
       <input id="expo" type="range" min="-2" max="2" step="0.1" value="0"></div>
     <label class="chk"><input id="c-col" type="checkbox" checked> Muri solidi</label>
-    <label class="chk"><input id="c-sun" type="checkbox" checked> Sole dalle finestre</label>
+    <label class="chk"><input id="c-sun" type="checkbox" checked> Sole (di notte, luna) dalle finestre</label>
+    <label class="chk"><input id="c-burn" type="checkbox" checked> Dati camera nel fotogramma salvato</label>
     <label class="chk"><input id="c-lamps" type="checkbox" checked> Lampade accese</label>
     <label class="chk"><input id="c-ao" type="checkbox" checked> Ombre di contatto</label>
   </section>
@@ -158,7 +161,7 @@ const stage = $('stage'), mask = $('mask');
 const CAM_ASPECT = 1920 / 986, SENSOR = 36;   // formato dei render Blender, serve solo a leggere le camere esportate
 let ASPECT = 2.39;                            // formato del mascherino: la focale vale sulla larghezza del fotogramma
 const EMBEDDED = (() => { try { return self !== top; } catch { return true; } })();
-$('help').innerHTML = 'Trascina per guardare. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o frecce per muoverti, <kbd>Q</kbd><kbd>E</kbd> altezza, <kbd>Shift</kbd> veloce, rotella avanti e indietro, <kbd>[</kbd><kbd>]</kbd> focale, <kbd>1</kbd>–<kbd>6</kbd> camere, <kbd>P</kbd> pianta, <kbd>H</kbd> nasconde le barre. In pianta: clic per spostare la camera, trascina per puntarla. Su touch: leva a sinistra per muoverti.';
+$('help').innerHTML = 'Trascina per guardare. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o frecce per muoverti, <kbd>Q</kbd><kbd>E</kbd> altezza, <kbd>Shift</kbd> veloce, rotella avanti e indietro, <kbd>[</kbd><kbd>]</kbd> focale, <kbd>1</kbd>–<kbd>6</kbd> camere, <kbd>P</kbd> pianta, <kbd>N</kbd> notte, <kbd>H</kbd> nasconde le barre. In pianta: clic per spostare la camera, trascina per puntarla. Su touch: leva a sinistra per muoverti.';
 if (EMBEDDED) $('save').hidden = true;        // dentro una cornice i download sono bloccati
 
 // ---------------------------------------------------------------- renderer e scena
@@ -180,7 +183,7 @@ const planCam = new THREE.OrthographicCamera(-8, 8, 6, -6, 0.1, 60);
 planCam.position.set(0, 30, -0.4); planCam.up.set(0, 0, -1); planCam.lookAt(0, 0, -0.4);
 
 // luce: sole radente da est (stessa direzione del file Blender), cielo, lampade di scena
-scene.add(new THREE.HemisphereLight(0xb9cdf0, 0x4a3a2a, 0.26));
+const hemi = new THREE.HemisphereLight(0xb9cdf0, 0x4a3a2a, 0.26); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffd2a0, 10);
 const sunDir = new THREE.Vector3(-0.90, -0.40, -0.16).normalize();
 sun.target.position.set(0, 0, -1); sun.position.copy(sun.target.position).addScaledVector(sunDir, -22);
@@ -270,11 +273,13 @@ function updateMarker() {
 }
 
 // ---------------------------------------------------------------- caricamento del set
-const gardenTex = new THREE.TextureLoader().load('garden.jpg'); gardenTex.colorSpace = THREE.SRGBColorSpace;   // foto del giardino dietro le finestre
+const gardenTex = new THREE.TextureLoader().load('garden.jpg'); gardenTex.colorSpace = THREE.SRGBColorSpace;
+const gardenNight = new THREE.TextureLoader().load('garden_night.jpg'); gardenNight.colorSpace = THREE.SRGBColorSpace;
+let garden = null, night = false;   // foto del giardino dietro le finestre
 const presets = [];
 new GLTFLoader().load('casa_genitori.glb', gltf => {
   const root = gltf.scene; scene.add(root); root.updateMatrixWorld(true);
-  const garden = new THREE.MeshBasicMaterial({ map: gardenTex, fog: false, color: new THREE.Color(2.6, 2.6, 2.5) });
+  garden = new THREE.MeshBasicMaterial({ map: gardenTex, fog: false, color: new THREE.Color(2.6, 2.6, 2.5) });
   const seen = new Set();
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -282,7 +287,8 @@ new GLTFLoader().load('casa_genitori.glb', gltf => {
     const m = o.material, n = m.name || '';
     o.castShadow = true; o.receiveShadow = true;
     if (n.includes('Fondale')) { o.material = garden; o.castShadow = o.receiveShadow = false; return; }
-    if (n.includes('Grata') || n.includes('Foto_') || n.startsWith('fern')) { o.userData.noAO = true; if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
+    if (n.includes('Foto_')) { if (!seen.has(m)) { m.side = THREE.DoubleSide; if (m.transparent) { m.transparent = false; m.alphaTest = 0.45; } } }   // sagome: la geometria segue il contorno della foto
+    else if (n.includes('Grata') || n.startsWith('fern')) { o.userData.noAO = true; if (!seen.has(m)) { m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; } }
     else if (m.transparent) { o.userData.noAO = true; o.castShadow = false; if (!seen.has(m)) m.depthWrite = false; }
     if (seen.has(m)) return; seen.add(m);
     m.shadowSide = THREE.DoubleSide;
@@ -295,7 +301,7 @@ new GLTFLoader().load('casa_genitori.glb', gltf => {
     if (!o.isMesh || !/paralume/i.test(o.name)) return;
     const p = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), arc = /arco/i.test(o.name);
     const l = new THREE.PointLight(0xffb66e, arc ? 9 : 3.0, 5.5, 2); l.position.copy(p); l.position.y -= arc ? 0.12 : 0.02;
-    scene.add(l); lamps.push(l);
+    l.userData.base = l.intensity; scene.add(l); lamps.push(l);
   });
   const labels = { CAM_01: 'Ingresso', CAM_02: 'Ingresso verso le scale', CAM_03: 'Salone verso il bow-window', CAM_04: 'Salone da nord', CAM_05: 'Controcampo da sud', CAM_06: 'Ingresso, controcampo' };
   gltf.cameras.forEach(c => {
@@ -323,6 +329,15 @@ function goPreset(i) {
   applyLens();
 }
 const free = () => { st.preset = -1; };
+// giorno / notte: di notte niente sole (resta una luna debole dalle finestre), diffusa quasi spenta, lampade in evidenza
+function setNight(on) {
+  night = on; $('b-night').setAttribute('aria-pressed', on);
+  hemi.intensity = on ? 0.045 : 0.26; hemi.color.set(on ? 0x4a5f9a : 0xb9cdf0); hemi.groundColor.set(on ? 0x15171c : 0x4a3a2a);
+  scene.environmentIntensity = on ? 0.03 : 0.1;
+  sun.color.set(on ? 0x8fa8ff : 0xffd2a0); sun.intensity = on ? 0.55 : 10;
+  lamps.forEach(l => l.intensity = l.userData.base * (on ? 2.0 : 1));
+  if (garden) { garden.map = on ? gardenNight : gardenTex; if (on) garden.color.setRGB(0.30, 0.36, 0.50); else garden.color.setRGB(2.6, 2.6, 2.5); garden.needsUpdate = true; }
+}
 
 // ---------------------------------------------------------------- comandi
 function setMode(m) {
@@ -331,6 +346,7 @@ function setMode(m) {
   marker.visible = m === 'plan';
 }
 $('m-walk').onclick = () => setMode('walk'); $('m-plan').onclick = () => setMode('plan');
+$('b-night').onclick = () => setNight(!night);
 $('b-menu').onclick = () => { $('menu').hidden = !$('menu').hidden; $('b-menu').setAttribute('aria-pressed', !$('menu').hidden); };
 [14, 18, 24, 28, 35, 50, 85].forEach(f => { const b = document.createElement('button'); b.textContent = f; b.setAttribute('aria-label', f + ' millimetri'); b.onclick = () => { st.lens = f; applyLens(); free(); }; $('lenses').append(b); });
 $('lens').oninput = e => { st.lens = +e.target.value; applyLens(); free(); };
@@ -353,13 +369,33 @@ $('save').onclick = () => {                      // salva il solo fotogramma den
   const { w, h, fw, fh } = st.mode === 'plan' ? { ...frameRect(), fw: stage.clientWidth, fh: stage.clientHeight } : frameRect();
   const k = canvas.width / w, out = document.createElement('canvas'); out.width = Math.round(fw * k); out.height = Math.round(fh * k);
   out.getContext('2d').drawImage(canvas, Math.round((w - fw) / 2 * k), Math.round((h - fh) / 2 * k), out.width, out.height, 0, 0, out.width, out.height);
-  out.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+  let fin = out;
+  if ($('c-burn').checked && st.mode !== 'plan') fin = burnIn(out);
+  fin.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b);
     a.download = `casa-genitori_${st.mode === 'plan' ? 'pianta' : `X${$('r-x').textContent}_Y${$('r-y').textContent}_H${$('r-h').textContent}_${Math.round(st.lens)}mm`}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }, 'image/png');
 };
+function burnIn(out) {                             // barra di stato nera sopra l'immagine, come sul monitor: focale, altezza da terra e il resto
+  const W = out.width, sh = Math.round(W * 0.042), u = sh / 46, F = '"DIN Alternate","Bahnschrift","Roboto Condensed","Arial Narrow",Arial,sans-serif';
+  const fin = document.createElement('canvas'); fin.width = W; fin.height = out.height + sh;
+  const g = fin.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, sh); g.drawImage(out, 0, sh); g.textBaseline = 'alphabetic';
+  const cells = [['FOCALE', Math.round(st.lens) + ' mm'], ['ALTEZZA DA TERRA', $('r-h').textContent + ' m'], ['PAN', $('r-pan').textContent + '°'], ['TILT', $('r-tilt').textContent + '°'], ['X', $('r-x').textContent + ' m'], ['Y', $('r-y').textContent + ' m'], ['FORMATO', $('r-fmt').textContent]];
+  let x = 14 * u;
+  for (const [lab, val] of cells) {
+    g.font = `400 ${10.5 * u}px ${F}`; g.fillStyle = '#9b9c9a'; const wl = g.measureText(lab).width * 1.12; g.fillText(lab, x, 15 * u);
+    g.font = `700 ${21 * u}px ${F}`; g.fillStyle = '#f4f4f2'; g.fillText(val, x, 38 * u);
+    x += Math.max(g.measureText(val).width, wl, 56 * u) + 16 * u;
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x, 7 * u, Math.max(1, u), sh - 14 * u); x += 16 * u;
+  }
+  const name = ($('r-cam').textContent + (night ? ' · notte' : '')).toUpperCase(), room = W - x - 28 * u; let fs = 15 * u;
+  g.font = `700 ${fs}px ${F}`; const wn = g.measureText(name).width; if (wn > room) { fs *= room / wn; g.font = `700 ${fs}px ${F}`; }
+  g.fillStyle = '#f4f4f2'; g.textAlign = 'right'; g.fillText(name, W - 14 * u, 30 * u);
+  return fin;
+}
 let hold = 0; for (const [id, v] of [['h-up', 1], ['h-dn', -1]]) { const b = $(id); b.onpointerdown = () => { hold = v; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { hold = 0; }; }
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return; if (e.metaKey || e.ctrlKey) return; keys.add(e.code);
   if (e.code === 'BracketLeft') { st.lens = Math.max(12, st.lens - 1); applyLens(); free(); } if (e.code === 'BracketRight') { st.lens = Math.min(100, st.lens + 1); applyLens(); free(); }
   if (/^Digit[1-6]$/.test(e.code)) goPreset(+e.code.slice(5) - 1);
+  if (e.code === 'KeyN') setNight(!night);
   if (e.code === 'KeyP') setMode(st.mode === 'plan' ? 'walk' : 'plan');
   if (e.code === 'KeyH') { const hide = !$('top').hidden; for (const id of ['top', 'bot']) $(id).hidden = hide; if (hide) { $('menu').hidden = true; $('b-menu').setAttribute('aria-pressed', false); } }
   if (e.code.startsWith('Arrow') && e.target === document.body) e.preventDefault(); });
@@ -418,7 +454,7 @@ function tick() {
   if (st.mode === 'plan') { updateMarker(); renderer.render(scene, planCam); } else draw();
 }
 setMode('walk'); addEventListener('resize', resize); resize();
-self.__cg = { st, goPreset, setMode, move };
+self.__cg = { st, goPreset, setMode, move, setNight, burnIn };
 </script>
 </body>
 </html>
